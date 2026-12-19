@@ -142,3 +142,25 @@ def test_tc_p06_momentary_action_persists_and_relay_off_after_reboot(switch):
     # Clean up state back to Relay 1 (toggle)
     switch.set_button_action(1, "Relay 1 (toggle)")
     time.sleep(1.0)
+
+
+def test_tc_p07_virtual_relay_state_persists_across_reboot(switch):
+    """TC-P07: Virtual Relay state persists across reboot while physical relay stays unaffected."""
+    switch.set_switch("Virtual Relay 1", True)
+    assert switch.wait_for_entity_state("Virtual Relay 1", True)
+    assert switch.wait_for_entity_state("Relay 1", False)
+
+    # Allow ESPHome preferences component to flush dirty state to NVS (flash_write_interval: 1s)
+    time.sleep(2.0)
+
+    print("\n  [*] Rebooting QEMU emulator to test Virtual Relay persistence...", flush=True)
+    switch.restart()
+
+    switch.assert_log("Virtual relays states:")
+    switch.assert_log("Virtual Relay 1: ON")
+    assert switch.wait_for_entity_state("Virtual Relay 1", True, timeout=6.0)
+    assert switch.wait_for_entity_state("Relay 1", False, timeout=6.0)
+
+    # Cleanup
+    switch.set_switch("Virtual Relay 1", False)
+    time.sleep(0.5)

@@ -143,26 +143,38 @@ events capture-specific actions like clicks, swipes, and long-presses.
 For more details, please refer to our **[Events docs](docs/events.md)**.
 
 ### Device Configuration
-#### Relay Modes
-- **Light Mode**: Exposes the relay as a light entity with brightness controls (if supported)
-- **Switch Mode**: Exposes the relay as a simple on/off switch entity
 
-#### Button Actions
-- **None**: Allows using button events for custom automations
-  Example: Trigger scenes or complex automations through Home Assistant
-- **Relay Toggle**: Direct control of the associated relay
-  Example: Toggle relay state with each press, independent of Home Assistant
-- **Relay (API failsafe only)**: Toggles the relay locally only while Home Assistant is not connected
-- **Relay (momentary)**: The relay is on only while the button is touched, and turns off on release
-  Example: Drive the push-button input of a dimmer (hold to dim), a door bell or a gate opener
-  - It reacts to the touch itself, so a swipe or multi-touch starting over the button briefly energizes the relay
-  - The touch panel ends a touch after about 5 seconds, even while the finger is still down, and reports nothing
-    when the finger is lifted afterwards, so the relay is held for at most about 5 seconds.
-    To dim further, release and touch again
-  - Click, double-click and long-press events are still sent to Home Assistant
-  - The relay is turned off after a restart, and the relay pulse time (if set) still limits how long it stays on
-  - If a release is ever missed, the relay is still turned off after 6 seconds, as a safety limit
-- **Cover open / Cover close**: Local control of a cover, available when the [cover package](docs/cover.md) is installed
+#### Relay Entity Modes (compile-time)
+
+- **Light Mode** (`light`): Exposes both the physical and virtual relay entities as lights
+- **Switch Mode** (`switch`): Exposes both the physical and virtual relay entities as on/off switches
+- **Disabled** (`disabled`): Leaves the physical relay unused (required for relays driven by the [cover package](docs/cover.md))
+
+#### Gang Modes (runtime)
+
+Each gang's button behavior, LED indicator source, and physical relay relationship are configured at runtime from Home Assistant via **`Gang N mode`**:
+
+| Gang Mode | Button Press | LED Indicator Follows | Physical Relay | Typical Use |
+|---|---|---|---|---|
+| `Relay` | Toggles physical relay | Physical relay state | Driven directly | Standard wall switch / dumb light |
+| `Virtual Relay` | Toggles virtual relay *(failsafe: physical if offline)* | Virtual relay state *(physical if offline)* | Untouched *(latched ON or spare)* | Smart bulbs (Hue, Zigbee), multi-way linking |
+| `Detached Relay` | None (HA event only) | Physical relay state | Controlled via HA / automations | Fans/heaters on automations; button free for scenes |
+| `Detached Virtual Relay` | None (HA event only) | Virtual relay state | Untouched | Scene buttons with custom status indicator |
+| `Momentary Relay` | Relay ON while held, OFF on release | Physical relay state | Driven directly *(max ~5 s touch, 6 s safety limit, OFF on boot)* | Dimmer push-button input, doorbell, gate opener |
+| `Disabled` | None | Permanently OFF | OFF / Inactive | Unused spare gang |
+| `Cover open` / `Cover close` | Local cover control | Physical relay state | Driven by cover interlock | Available when the [cover package](docs/cover.md) is installed |
+
+#### Virtual Relays
+
+Virtual relays are state-only entities (`Virtual Relay N`) that Home Assistant can map to any physical relay or external device without hardcoded bindings:
+
+- **Smart bulbs**: Keep the bulb powered while the wall switch and LEDs control its state via Home Assistant.
+- **Multi-way switching**: Link a second switch in another room to an existing physical load.
+- **Offline failsafe**: While disconnected from Home Assistant or Wi-Fi, `Virtual Relay` mode automatically falls back to toggling the physical relay and repainting the LEDs from the physical relay state.
+- **No pulse / no hardware click**: Virtual relays never drive physical GPIOs directly. Changes from Home Assistant update state and LEDs only.
+- **NVS hygiene**: Only the active entity variant (`switch` or `light` matching `relay_N_mode`) saves and restores state, so inactive variants cannot clobber preference data.
+
+For linking one physical relay with any number of virtual relays (with loop-safe Home Assistant syncing and optional automatic ESP-NOW binding), see **[docs/blueprints.md](docs/blueprints.md)**.
 
 #### Automation
 All device behaviors can be customized through Home Assistant automations without relying on local device triggers.

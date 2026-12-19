@@ -73,7 +73,6 @@ def test_tc_l04_led_mode_off(switch):
     switch.assert_no_log("Turn-on Top light for Relay 1")
 
 
-@pytest.mark.xfail(reason="Stock firmware upstream defect: stranded LEDs when switching active modes")
 def test_tc_l05_active_to_active_mode_transition_updates_leds(switch):
     """TC-L05: Transitioning light mode from 'Both' to 'Bottom' while Relay is ON must turn off the Top LED.
 

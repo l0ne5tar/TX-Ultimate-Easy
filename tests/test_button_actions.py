@@ -129,15 +129,14 @@ def test_tc_ba06_failsafe_fallback_on_api_disconnect(switch):
 
         # 3. Tap while API is disconnected -> Must locally toggle Relay 1!
         switch.tap(gang=1)
-        switch.assert_log("API state: DISCONNECTED")
-        switch.assert_log("Toggle relay 1")
+        switch.assert_log("Toggle relay 1 (offline failsafe)")
         switch.assert_log("'Relay 1' >> ON")
 
         # 4. Tap again to toggle OFF locally
         time.sleep(0.3)
         switch.drain_logs()
         switch.tap(gang=1)
-        switch.assert_log("Toggle relay 1")
+        switch.assert_log("Toggle relay 1 (offline failsafe)")
         switch.assert_log("'Relay 1' >> OFF")
     finally:
         # 5. Reconnect API -> Delegation to HA restored

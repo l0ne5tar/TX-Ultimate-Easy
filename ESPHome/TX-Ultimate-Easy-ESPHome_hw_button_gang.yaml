@@ -1,0 +1,61 @@
+####################################################################################################
+#####                              TX Ultimate Easy for ESPHome                                #####
+#####                  Repository: https://github.com/edwardtfn/TX-Ultimate-Easy               #####
+####################################################################################################
+##### Purpose: ESPHome - Hardware - Button Gang Template (included per gang 1..4)              #####
+####################################################################################################
+##### Author: edwardtfn - https://github.com/edwardtfn - https://buymeacoffee.com/edwardfirmo  #####
+####################################################################################################
+##### NOTE:                                                                                    #####
+##### - Make changes ONLY if absolutely necessary and you have the required knowledge.         #####
+##### - For normal system use, modifications to this file are NOT required.                    #####
+####################################################################################################
+---
+binary_sensor:
+  - id: bs_button_${gang}
+    name: Button ${gang}
+    icon: mdi:gesture-tap-box
+    platform: template
+    internal: ${gang_count < gang}
+    filters:
+      - delayed_off: ${BUTTON_SENSOR_MIN_ON_TIME}
+
+  - id: bs_button_${gang}_click_event
+    name: Button ${gang} - Click event
+    icon: mdi:gesture-tap-box
+    internal: ${gang_count < gang}
+    disabled_by_default: true
+    platform: template
+    on_press:
+      then:
+        - delay: !lambda return nr_touch_duration->state;
+        - binary_sensor.template.publish:
+            id: bs_button_${gang}_click_event
+            state: OFF  # yamllint disable-line rule:truthy
+
+  - id: bs_button_${gang}_double_click_event
+    name: Button ${gang} - Double-click event
+    icon: mdi:gesture-tap-box
+    internal: ${gang_count < gang}
+    disabled_by_default: true
+    platform: template
+    on_press:
+      then:
+        - delay: !lambda return nr_touch_duration->state;
+        - binary_sensor.template.publish:
+            id: bs_button_${gang}_double_click_event
+            state: OFF  # yamllint disable-line rule:truthy
+
+  - id: bs_button_${gang}_long_press_event
+    name: Button ${gang} - Long-press event
+    icon: mdi:gesture-tap-box
+    internal: ${gang_count < gang}
+    disabled_by_default: true
+    platform: template
+    on_press:
+      then:
+        - delay: !lambda return nr_touch_duration->state;
+        - binary_sensor.template.publish:
+            id: bs_button_${gang}_long_press_event
+            state: OFF  # yamllint disable-line rule:truthy
+...

@@ -20,28 +20,6 @@ substitutions:
   INSTANT_CLICK_MODE_ACTIVE: ${ 1 if instant_click_mode else 0 }
   INSTANT_CLICK_DEBOUNCE_MS: "500"  # Debounce window per button, instant click mode only, in msec
 
-  BUTTON_ACTION_NONE_TEXT: "None"
-  BUTTON_1_ACTION_TEXT: "Relay 1 (toggle)"
-  BUTTON_2_ACTION_TEXT: "Relay 2 (toggle)"
-  BUTTON_3_ACTION_TEXT: "Relay 3 (toggle)"
-  BUTTON_4_ACTION_TEXT: "Relay 4 (toggle)"
-  BUTTON_1_ACTION_FAILSAFE_TEXT: "Relay 1 (API failsafe only)"
-  BUTTON_2_ACTION_FAILSAFE_TEXT: "Relay 2 (API failsafe only)"
-  BUTTON_3_ACTION_FAILSAFE_TEXT: "Relay 3 (API failsafe only)"
-  BUTTON_4_ACTION_FAILSAFE_TEXT: "Relay 4 (API failsafe only)"
-  BUTTON_1_ACTION_MOMENTARY_TEXT: "Relay 1 (momentary)"
-  BUTTON_2_ACTION_MOMENTARY_TEXT: "Relay 2 (momentary)"
-  BUTTON_3_ACTION_MOMENTARY_TEXT: "Relay 3 (momentary)"
-  BUTTON_4_ACTION_MOMENTARY_TEXT: "Relay 4 (momentary)"
-
-  # Button action storage. The NVS code of an action is independent of its position in the select, so
-  # actions added by optional packages (e.g. cover, appended after the base options) keep their codes.
-  # Base options: 0=None, 1=Toggle, 2=Failsafe, then the momentary option at index 3 (NVS code 5).
-  # Options appended by packages: indexes 4 and 5 are stored as NVS codes 3 and 4 (cover: 3=Open, 4=Close),
-  # indexes 6 and up as the same value (code 5 is taken by the momentary option).
-  BUTTON_ACTION_MOMENTARY_INDEX: '3'  # Position of the momentary option in the button action selects
-  BUTTON_ACTION_MOMENTARY_CODE: '5'   # NVS code of the momentary option (codes 3 and 4 are used by cover)
-
   BUTTON_MULTI_CLICK_DELAY: "250"  # The time to wait for another click, in msec
   BUTTON_PRESS_TIMEOUT: "10000"  # Ignore if button is pressed for longer than this time, in msec
   BUTTON_LONG_PRESS_DELAY: "500"  # The time to wait to consider a long press, in msec
@@ -57,54 +35,29 @@ substitutions:
 
   TAG_HW_BUTTONS: tx_ultimate_easy.hw.buttons
 
-binary_sensor:
-  - id: bs_button_1
-    name: Button 1
-    icon: mdi:gesture-tap-box
-    platform: template
-    internal: ${gang_count < 1}
-    filters:
-      - delayed_off: ${BUTTON_SENSOR_MIN_ON_TIME}
-
-  - id: bs_button_2
-    name: Button 2
-    icon: mdi:gesture-tap-box
-    platform: template
-    internal: ${gang_count < 2}
-    filters:
-      - delayed_off: ${BUTTON_SENSOR_MIN_ON_TIME}
-
-  - id: bs_button_3
-    name: Button 3
-    icon: mdi:gesture-tap-box
-    platform: template
-    internal: ${gang_count < 3}
-    filters:
-      - delayed_off: ${BUTTON_SENSOR_MIN_ON_TIME}
-
-  - id: bs_button_4
-    name: Button 4
-    icon: mdi:gesture-tap-box
-    platform: template
-    internal: ${gang_count < 4}
-    filters:
-      - delayed_off: ${BUTTON_SENSOR_MIN_ON_TIME}
+packages:
+  button_gang_1: !include
+    file: TX-Ultimate-Easy-ESPHome_hw_button_gang.yaml
+    vars:
+      gang: 1
+  button_gang_2: !include
+    file: TX-Ultimate-Easy-ESPHome_hw_button_gang.yaml
+    vars:
+      gang: 2
+  button_gang_3: !include
+    file: TX-Ultimate-Easy-ESPHome_hw_button_gang.yaml
+    vars:
+      gang: 3
+  button_gang_4: !include
+    file: TX-Ultimate-Easy-ESPHome_hw_button_gang.yaml
+    vars:
+      gang: 4
 
 esphome:
   build_flags:
     - -D TX_ULTIMATE_EASY_HW_BUTTONS
 
 globals:
-  # Packed button actions - replaces 4 separate selects
-  - id: button_actions_packed
-    type: uint16_t
-    restore_value: true
-    initial_value: '4369'  # Binary: 0001000100010001 = all buttons set to option 1 (default action)
-    # Bit layout: [button4(4)][button3(4)][button2(4)][button1(4)]
-    # Each button uses 4 bits: 0=None, 1=Toggle, 2=Failsafe, 3=Cover open, 4=Cover close (cover package),
-    # 5=Momentary, 6-15=Reserved for future options
-    # These are NVS codes, not select indexes: see `BUTTON_ACTION_MOMENTARY_INDEX` for the mapping
-
   - id: button_press_button
     type: uint8_t
     restore_value: false
@@ -281,38 +234,6 @@ script:
   - id: !extend dump_config
     then:
       - lambda: |-
-          std::string gang_count_plural_suffix = ${gang_count} > 1 ? "s" : "";
-          // Button's actions
-          ESP_LOGCONFIG("${TAG_HW_BUTTONS}", "Button%s action%s:",
-                        gang_count_plural_suffix.c_str(),
-                        gang_count_plural_suffix.c_str());
-          ESP_LOGCONFIG("${TAG_HW_BUTTONS}", "  Relay 1: %s", sl_button_1_action->has_state() ?
-          #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 0, 0)  // Code for ESPHome newer than v2026.0.0
-                                                              sl_button_1_action->current_option().c_str() : "Unknown");
-          #else
-                                                              sl_button_1_action->current_option() : "Unknown");
-          #endif
-          if (${gang_count} >= 2)
-            ESP_LOGCONFIG("${TAG_HW_BUTTONS}", "  Relay 2: %s", sl_button_2_action->has_state() ?
-            #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 0, 0)  // Code for ESPHome newer than v2026.0.0
-                                                                sl_button_2_action->current_option().c_str() : "Unknown");
-            #else
-                                                                sl_button_2_action->current_option() : "Unknown");
-            #endif
-          if (${gang_count} >= 3)
-            ESP_LOGCONFIG("${TAG_HW_BUTTONS}", "  Relay 3: %s", sl_button_3_action->has_state() ?
-            #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 0, 0)  // Code for ESPHome newer than v2026.0.0
-                                                                sl_button_3_action->current_option().c_str() : "Unknown");
-            #else
-                                                                sl_button_3_action->current_option() : "Unknown");
-            #endif
-          if (${gang_count} >= 4)
-            ESP_LOGCONFIG("${TAG_HW_BUTTONS}", "  Relay 4: %s", sl_button_4_action->has_state() ?
-            #if ESPHOME_VERSION_CODE >= VERSION_CODE(2026, 0, 0)  // Code for ESPHome newer than v2026.0.0
-                                                                sl_button_4_action->current_option().c_str() : "Unknown");
-            #else
-                                                                sl_button_4_action->current_option() : "Unknown");
-            #endif
           #if ${INSTANT_CLICK_MODE_ACTIVE}
           ESP_LOGCONFIG("${TAG_HW_BUTTONS}", "Instant click mode ON - clicks fire on press");
           #else   // INSTANT_CLICK_MODE_ACTIVE
@@ -330,40 +251,6 @@ script:
 
           // Identify itself
           ESP_LOGCONFIG(ESPHOME_PROJECT_NAME, "  - Hardware - Buttons");
-
-  - id: !extend restore_from_nvs
-    then:
-      # Each button action is stored as a 4-bit NVS code, mapped back to its select index (see the
-      # `BUTTON_ACTION_MOMENTARY_INDEX` substitution). Indexes not available in the current build (e.g. a cover
-      # action after the cover package is removed) fall back to the default action (index 1).
-      - select.set_index:
-          id: sl_button_1_action
-          index: !lambda |-
-            const size_t code = id(button_actions_packed) & 0x0F;
-            const size_t index = (code == ${BUTTON_ACTION_MOMENTARY_CODE}) ? ${BUTTON_ACTION_MOMENTARY_INDEX} :
-                ((code >= ${BUTTON_ACTION_MOMENTARY_INDEX} && code < ${BUTTON_ACTION_MOMENTARY_CODE}) ? code + 1 : code);
-            return sl_button_1_action->has_index(index) ? index : 1;
-      - select.set_index:
-          id: sl_button_2_action
-          index: !lambda |-
-            const size_t code = (id(button_actions_packed) >> 4) & 0x0F;
-            const size_t index = (code == ${BUTTON_ACTION_MOMENTARY_CODE}) ? ${BUTTON_ACTION_MOMENTARY_INDEX} :
-                ((code >= ${BUTTON_ACTION_MOMENTARY_INDEX} && code < ${BUTTON_ACTION_MOMENTARY_CODE}) ? code + 1 : code);
-            return sl_button_2_action->has_index(index) ? index : 1;
-      - select.set_index:
-          id: sl_button_3_action
-          index: !lambda |-
-            const size_t code = (id(button_actions_packed) >> 8) & 0x0F;
-            const size_t index = (code == ${BUTTON_ACTION_MOMENTARY_CODE}) ? ${BUTTON_ACTION_MOMENTARY_INDEX} :
-                ((code >= ${BUTTON_ACTION_MOMENTARY_INDEX} && code < ${BUTTON_ACTION_MOMENTARY_CODE}) ? code + 1 : code);
-            return sl_button_3_action->has_index(index) ? index : 1;
-      - select.set_index:
-          id: sl_button_4_action
-          index: !lambda |-
-            const size_t code = (id(button_actions_packed) >> 12) & 0x0F;
-            const size_t index = (code == ${BUTTON_ACTION_MOMENTARY_CODE}) ? ${BUTTON_ACTION_MOMENTARY_INDEX} :
-                ((code >= ${BUTTON_ACTION_MOMENTARY_INDEX} && code < ${BUTTON_ACTION_MOMENTARY_CODE}) ? code + 1 : code);
-            return sl_button_4_action->has_index(index) ? index : 1;
 
   - id: !extend touch_on_multi_touch_release
     then:
@@ -546,86 +433,4 @@ script:
   - id: !extend touch_swipe_${ID_SWIPE_RIGHT_OR_DOWN_TEXT}
     then:
       - script.execute: buttons_reset_state
-
-.button_select_action_base: &button_select_action_base
-  platform: template
-  optimistic: true
-  restore_value: false
-  disabled_by_default: false
-  entity_category: config
-  icon: mdi:dip-switch
-
-select:
-  - id: sl_button_1_action
-    name: Button 1 action
-    options:
-      - "${BUTTON_ACTION_NONE_TEXT}"
-      - "${BUTTON_1_ACTION_TEXT}"
-      - "${BUTTON_1_ACTION_FAILSAFE_TEXT}"
-      - "${BUTTON_1_ACTION_MOMENTARY_TEXT}"
-    initial_option: "${BUTTON_1_ACTION_TEXT}"
-    internal: ${gang_count < 1}
-    <<: *button_select_action_base
-    on_value:
-      then:
-        - lambda: |-
-            // Store the NVS code of the action (see the `BUTTON_ACTION_MOMENTARY_INDEX` substitution)
-            const size_t index = id(sl_button_1_action).active_index().value_or(1);
-            const size_t code = (index == ${BUTTON_ACTION_MOMENTARY_INDEX}) ? ${BUTTON_ACTION_MOMENTARY_CODE} :
-                ((index > ${BUTTON_ACTION_MOMENTARY_INDEX} && index <= ${BUTTON_ACTION_MOMENTARY_CODE}) ? index - 1 : index);
-            id(button_actions_packed) = (id(button_actions_packed) & ~(0x0F << 0)) | ((code & 0x0F) << 0);
-
-  - id: sl_button_2_action
-    name: Button 2 action
-    options:
-      - "${BUTTON_ACTION_NONE_TEXT}"
-      - "${BUTTON_2_ACTION_TEXT}"
-      - "${BUTTON_2_ACTION_FAILSAFE_TEXT}"
-      - "${BUTTON_2_ACTION_MOMENTARY_TEXT}"
-    initial_option: "${BUTTON_2_ACTION_TEXT}"
-    internal: ${gang_count < 2}
-    <<: *button_select_action_base
-    on_value:
-      then:
-        - lambda: |-
-            const size_t index = id(sl_button_2_action).active_index().value_or(1);
-            const size_t code = (index == ${BUTTON_ACTION_MOMENTARY_INDEX}) ? ${BUTTON_ACTION_MOMENTARY_CODE} :
-                ((index > ${BUTTON_ACTION_MOMENTARY_INDEX} && index <= ${BUTTON_ACTION_MOMENTARY_CODE}) ? index - 1 : index);
-            id(button_actions_packed) = (id(button_actions_packed) & ~(0x0F << 4)) | ((code & 0x0F) << 4);
-
-  - id: sl_button_3_action
-    name: Button 3 action
-    options:
-      - "${BUTTON_ACTION_NONE_TEXT}"
-      - "${BUTTON_3_ACTION_TEXT}"
-      - "${BUTTON_3_ACTION_FAILSAFE_TEXT}"
-      - "${BUTTON_3_ACTION_MOMENTARY_TEXT}"
-    initial_option: "${BUTTON_3_ACTION_TEXT}"
-    internal: ${gang_count < 3}
-    <<: *button_select_action_base
-    on_value:
-      then:
-        - lambda: |-
-            const size_t index = id(sl_button_3_action).active_index().value_or(1);
-            const size_t code = (index == ${BUTTON_ACTION_MOMENTARY_INDEX}) ? ${BUTTON_ACTION_MOMENTARY_CODE} :
-                ((index > ${BUTTON_ACTION_MOMENTARY_INDEX} && index <= ${BUTTON_ACTION_MOMENTARY_CODE}) ? index - 1 : index);
-            id(button_actions_packed) = (id(button_actions_packed) & ~(0x0F << 8)) | ((code & 0x0F) << 8);
-
-  - id: sl_button_4_action
-    name: Button 4 action
-    options:
-      - "${BUTTON_ACTION_NONE_TEXT}"
-      - "${BUTTON_4_ACTION_TEXT}"
-      - "${BUTTON_4_ACTION_FAILSAFE_TEXT}"
-      - "${BUTTON_4_ACTION_MOMENTARY_TEXT}"
-    initial_option: "${BUTTON_4_ACTION_TEXT}"
-    internal: ${gang_count < 4}
-    <<: *button_select_action_base
-    on_value:
-      then:
-        - lambda: |-
-            const size_t index = id(sl_button_4_action).active_index().value_or(1);
-            const size_t code = (index == ${BUTTON_ACTION_MOMENTARY_INDEX}) ? ${BUTTON_ACTION_MOMENTARY_CODE} :
-                ((index > ${BUTTON_ACTION_MOMENTARY_INDEX} && index <= ${BUTTON_ACTION_MOMENTARY_CODE}) ? index - 1 : index);
-            id(button_actions_packed) = (id(button_actions_packed) & ~(0x0F << 12)) | ((code & 0x0F) << 12);
 ...

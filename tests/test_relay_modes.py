@@ -26,7 +26,7 @@ def test_tc_rm02_remote_ha_turn_on_light_toggles_relay_gpio_and_led(light_switch
     light_switch.set_light("Light output 2", True)
     light_switch.assert_log("Setting:")
     light_switch.assert_log("State: ON")
-    light_switch.assert_log("Relay 2 is ON")
+    light_switch.assert_log("Gang 2 is ON")
     assert light_switch.wait_for_entity_state("Light output 2", True)
 
     # 2. Turn off Light output 2 via Native API light command
@@ -34,7 +34,7 @@ def test_tc_rm02_remote_ha_turn_on_light_toggles_relay_gpio_and_led(light_switch
     light_switch.set_light("Light output 2", False)
     light_switch.assert_log("Setting:")
     light_switch.assert_log("State: OFF")
-    light_switch.assert_log("Relay 2 is OFF")
+    light_switch.assert_log("Gang 2 is OFF")
     assert light_switch.wait_for_entity_state("Light output 2", False)
 
 
@@ -53,7 +53,7 @@ def test_tc_rm03_physical_touch_toggles_light_mode_relay(light_switch):
     light_switch.send_touch_frame(0x01, 0x08, 0x08, 0x00)
 
     light_switch.assert_log("Toggle relay 2")
-    light_switch.assert_log("Relay 2 is ON")
+    light_switch.assert_log("Gang 2 is ON")
     assert light_switch.wait_for_entity_state("Light output 2", True)
 
     # Touch press on Gang 2 again to toggle OFF
@@ -63,7 +63,7 @@ def test_tc_rm03_physical_touch_toggles_light_mode_relay(light_switch):
     light_switch.send_touch_frame(0x01, 0x08, 0x08, 0x00)
 
     light_switch.assert_log("Toggle relay 2")
-    light_switch.assert_log("Relay 2 is OFF")
+    light_switch.assert_log("Gang 2 is OFF")
     assert light_switch.wait_for_entity_state("Light output 2", False)
 
 
@@ -78,3 +78,83 @@ def test_tc_rm04_inching_pulse_time_entity_hidden_for_light_mode(light_switch):
     # Note: pulse_time_internal defaults to true in stock configs, but entity key exists internally
     # In light mode, SL_RELAY_2_MODE != 1 strictly excludes the number component from the build.
     assert "Relay 2 Pulse Time" not in entities, "Pulse time must not be exposed for light-mode relay"
+    assert "Gang 2 pulse time" not in entities, "Pulse time must not be exposed for light-mode relay"
+
+
+# ==============================================================================
+# Unified Gang Architecture Modes (TC-M01 .. TC-M05)
+# ==============================================================================
+
+def test_tc_m01_relay_mode_toggle(switch):
+    """TC-M01: Gang in Relay mode toggles the physical relay ON and OFF."""
+    switch.set_gang_mode(1, "Relay")
+    switch.drain_logs()
+
+    # Tap 1: Turn ON
+    switch.tap(gang=1)
+    switch.assert_log("Toggle relay 1")
+    switch.assert_log("'Relay 1' >> ON")
+
+    switch.drain_logs()
+
+    # Tap 2: Turn OFF
+    time.sleep(0.6)
+    switch.tap(gang=1)
+    switch.assert_log("Toggle relay 1")
+    switch.assert_log("'Relay 1' >> OFF")
+
+
+def test_tc_m02_virtual_relay_mode(switch):
+    """TC-M02: Gang in Virtual Relay mode toggles virtual relay without touching physical relay."""
+    switch.set_gang_mode(1, "Virtual Relay")
+    switch.drain_logs()
+
+    # Tap 1: Turn ON virtual relay
+    switch.tap(gang=1)
+    switch.assert_log("Toggle virtual relay 1")
+    switch.assert_log("'Virtual Relay 1' >> ON")
+    switch.assert_no_log("Toggle relay 1")
+
+    switch.drain_logs()
+
+    # Tap 2: Turn OFF virtual relay
+    time.sleep(0.6)
+    switch.tap(gang=1)
+    switch.assert_log("Toggle virtual relay 1")
+    switch.assert_log("'Virtual Relay 1' >> OFF")
+    switch.assert_no_log("Toggle relay 1")
+
+
+def test_tc_m03_detached_relay_mode(switch):
+    """TC-M03: Detached Relay fires HA event; physical and virtual relays remain untouched."""
+    switch.set_gang_mode(1, "Detached Relay")
+    switch.drain_logs()
+
+    switch.tap(gang=1)
+    switch.assert_log("Button 1 action: 'click'")
+    switch.assert_log("HA event: touch/button")
+    switch.assert_no_log("Toggle relay 1")
+    switch.assert_no_log("Toggle virtual relay 1")
+
+
+def test_tc_m04_detached_virtual_relay_mode(switch):
+    """TC-M04: Detached Virtual Relay fires HA event; relays remain untouched."""
+    switch.set_gang_mode(1, "Detached Virtual Relay")
+    switch.drain_logs()
+
+    switch.tap(gang=1)
+    switch.assert_log("Button 1 action: 'click'")
+    switch.assert_log("HA event: touch/button")
+    switch.assert_no_log("Toggle relay 1")
+    switch.assert_no_log("Toggle virtual relay 1")
+
+
+def test_tc_m05_disabled_mode(switch):
+    """TC-M05: Disabled gang ignores touch press entirely."""
+    switch.set_gang_mode(1, "Disabled")
+    switch.drain_logs()
+
+    switch.tap(gang=1)
+    switch.assert_log("Gang 1 is disabled; ignoring press")
+    switch.assert_no_log("Toggle relay 1")
+    switch.assert_no_log("Toggle virtual relay 1")

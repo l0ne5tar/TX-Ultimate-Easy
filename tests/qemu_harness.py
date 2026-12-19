@@ -41,6 +41,24 @@ BUTTON_ACTION_MAP = {
     "momentary": "Relay {gang} (momentary)",
 }
 
+GANG_MODE_MAP = {
+    "disabled": "Disabled",
+    "none": "Detached Relay",
+    "detached": "Detached Relay",
+    "detached relay": "Detached Relay",
+    "detached virtual": "Detached Virtual Relay",
+    "detached virtual relay": "Detached Virtual Relay",
+    "toggle": "Relay",
+    "relay": "Relay",
+    "failsafe": "Virtual Relay",
+    "virtual": "Virtual Relay",
+    "virtual relay": "Virtual Relay",
+    "momentary": "Momentary Relay",
+    "momentary relay": "Momentary Relay",
+    "cover open": "Cover open",
+    "cover close": "Cover close",
+}
+
 LIGHT_MODE_MAP = {
     "bottom": "Bottom",
     "top": "Top",
@@ -508,10 +526,95 @@ class QemuHarness:
 
     # --- Mode & Configuration Controls (Native API) ---
 
-    def set_button_action(self, gang: int, action: str):
-        """Set Button action at runtime: 'None', 'Relay X (toggle)', 'Relay X (API failsafe only)', 'Relay X (momentary)'."""
+    def _resolve_entity(self, name: str):
+        """Resolve entity by exact name, case-insensitive match, or GangMode architectural alias."""
+        if name in self._entities:
+            return self._entities[name]
+        for k, v in self._entities.items():
+            if k.lower() == name.lower():
+                return v
+        if "Relay " in name and "Pulse Time" in name:
+            alt = name.replace("Relay ", "Gang ").replace("Pulse Time", "pulse time")
+            for k, v in self._entities.items():
+                if k.lower() == alt.lower():
+                    return v
+        if "Gang " in name and "pulse time" in name:
+            alt = name.replace("Gang ", "Relay ").replace("pulse time", "Pulse Time")
+            for k, v in self._entities.items():
+                if k.lower() == alt.lower():
+                    return v
+        if "Button " in name and " action" in name:
+            alt = name.replace("Button ", "Gang ").replace(" action", " mode")
+            if alt in self._entities:
+                return self._entities[alt]
+        if "Gang " in name and " mode" in name:
+            alt = name.replace("Gang ", "Button ").replace(" mode", " action")
+            if alt in self._entities:
+                return self._entities[alt]
+        if "Relay " in name and " light mode" in name:
+            alt = name.replace("Relay ", "Gang ")
+            if alt in self._entities:
+                return self._entities[alt]
+        if "Gang " in name and " light mode" in name:
+            alt = name.replace("Gang ", "Relay ")
+            if alt in self._entities:
+                return self._entities[alt]
+        return None
+
+    def _translate_expected_state(self, entity, expected_state):
+        """Map legacy button-action option names when querying a unified 'Gang N mode' entity."""
+        if not isinstance(expected_state, str) or not entity.name.endswith(" mode"):
+            return expected_state
+        if expected_state in getattr(entity, "options", ()):
+            return expected_state
+        low = expected_state.lower().strip()
+        if low in GANG_MODE_MAP:
+            return GANG_MODE_MAP[low]
+        if "(toggle)" in low:
+            return "Relay"
+        if "(api failsafe" in low:
+            return "Virtual Relay"
+        if "(momentary)" in low:
+            return "Momentary Relay"
+        return expected_state
+
+    def set_gang_mode(self, gang: int, mode: str):
+        """Set Gang mode at runtime: 'Relay', 'Virtual Relay', 'Detached Relay', 'Detached Virtual Relay', 'Momentary Relay', 'Disabled'."""
         if not self.api_client or not self._api_loop:
             raise RuntimeError("ESPHome Native API client is not connected")
+        normalized = GANG_MODE_MAP.get(mode.lower().strip(), mode)
+        entity_name = f"Gang {gang} mode"
+        entity = self._resolve_entity(entity_name)
+        if not entity:
+            raise ValueError(f"Entity '{entity_name}' not found. Available: {list(self._entities.keys())}")
+        self.drain_logs()
+        self._api_loop.call_soon_threadsafe(self.api_client.select_command, entity.key, normalized)
+        time.sleep(0.5)
+
+    def set_button_action(self, gang: int, action: str):
+        """Set Button action / Gang mode at runtime, translating legacy option names for GangMode firmware."""
+        if not self.api_client or not self._api_loop:
+            raise RuntimeError("ESPHome Native API client is not connected")
+        entity = self._resolve_entity(f"Gang {gang} mode")
+        if entity and entity.name.startswith("Gang "):
+            low = action.lower().strip()
+            if action in getattr(entity, "options", ()):
+                normalized = action
+            elif low in GANG_MODE_MAP:
+                normalized = GANG_MODE_MAP[low]
+            elif "(toggle)" in low:
+                normalized = "Relay"
+            elif "(api failsafe" in low:
+                normalized = "Virtual Relay"
+            elif "(momentary)" in low:
+                normalized = "Momentary Relay"
+            else:
+                normalized = action
+            self.drain_logs()
+            self._api_loop.call_soon_threadsafe(self.api_client.select_command, entity.key, normalized)
+            time.sleep(0.5)
+            return
+
         template = BUTTON_ACTION_MAP.get(action.lower().strip(), action)
         normalized = template.format(gang=gang)
         entity_name = f"Button {gang} action"
@@ -553,7 +656,7 @@ class QemuHarness:
         """Set a select entity by name."""
         if not self.api_client or not self._api_loop:
             raise RuntimeError("ESPHome Native API client is not connected")
-        entity = self._entities.get(name)
+        entity = self._resolve_entity(name)
         if not entity:
             raise ValueError(f"Entity '{name}' not found")
         self._api_loop.call_soon_threadsafe(self.api_client.select_command, entity.key, option)
@@ -563,7 +666,7 @@ class QemuHarness:
         """Set a number entity by name."""
         if not self.api_client or not self._api_loop:
             raise RuntimeError("ESPHome Native API client is not connected")
-        entity = self._entities.get(name)
+        entity = self._resolve_entity(name)
         if not entity:
             raise ValueError(f"Entity '{name}' not found")
         self._api_loop.call_soon_threadsafe(self.api_client.number_command, entity.key, float(value))
@@ -650,7 +753,7 @@ class QemuHarness:
 
     def get_entity_state(self, name: str, timeout: float = 4.0):
         """Get the current subscribed state of an entity by name, waiting for state packet if needed."""
-        entity = self._entities.get(name)
+        entity = self._resolve_entity(name)
         if not entity:
             return None
         start = time.time()
@@ -664,9 +767,10 @@ class QemuHarness:
 
     def wait_for_entity_state(self, name: str, expected_state, timeout: float = 6.0) -> bool:
         """Wait until an entity's subscribed state matches expected value."""
-        entity = self._entities.get(name)
+        entity = self._resolve_entity(name)
         if not entity:
             return False
+        expected_state = self._translate_expected_state(entity, expected_state)
         start = time.time()
         while time.time() - start < timeout:
             if hasattr(self, "_states") and entity.key in self._states:
@@ -696,12 +800,11 @@ class QemuHarness:
                     changed = True
 
             # Reset pulse times to 0.0 (disabled)
-            pt_name = f"Relay {g} Pulse Time"
-            pt_val = self.get_entity_state(pt_name)
-            if pt_val is not None and float(pt_val) != 0.0:
-                entity = self._entities.get(pt_name)
-                if entity:
-                    self._api_loop.call_soon_threadsafe(self.api_client.number_command, entity.key, 0.0)
+            pt_entity = self._resolve_entity(f"Relay {g} Pulse Time")
+            if pt_entity is not None:
+                pt_val = self.get_entity_state(pt_entity.name)
+                if pt_val is not None and float(pt_val) != 0.0:
+                    self._api_loop.call_soon_threadsafe(self.api_client.number_command, pt_entity.key, 0.0)
                     changed = True
 
             # 2. Reset virtual relays to OFF if they exist
@@ -712,13 +815,16 @@ class QemuHarness:
                     self._api_loop.call_soon_threadsafe(self.api_client.switch_command, entity.key, False)
                     changed = True
 
-            # 3. Reset gang modes or button actions
+            # 3. Reset gang modes or button actions (keep disabled/cover gangs at 'Disabled')
             m_name = f"Gang {g} mode"
-            if m_name in self._entities and self.get_entity_state(m_name) != "Relay":
-                entity = self._entities.get(m_name)
-                if entity:
-                    self._api_loop.call_soon_threadsafe(self.api_client.select_command, entity.key, "Relay")
-                    changed = True
+            if m_name in self._entities:
+                has_physical = f"Relay {g}" in self._entities or f"Light output {g}" in self._entities
+                default_mode = "Relay" if has_physical else "Disabled"
+                if self.get_entity_state(m_name) != default_mode:
+                    entity = self._entities.get(m_name)
+                    if entity:
+                        self._api_loop.call_soon_threadsafe(self.api_client.select_command, entity.key, default_mode)
+                        changed = True
 
             ba_name = f"Button {g} action"
             default_ba = f"Relay {g} (toggle)"

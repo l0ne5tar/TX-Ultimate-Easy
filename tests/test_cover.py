@@ -50,9 +50,9 @@ def test_tc_cv01_entities(cover_switch):
         assert name not in entities, f"'{name}' drives a cover relay and must not be exposed"
 
     for gang in (1, 2, 3):
-        options = entities[f"Button {gang} action"].options
+        options = entities[f"Gang {gang} mode"].options
         assert "Cover open" in options and "Cover close" in options, (
-            f"Button {gang} action is missing the cover actions: {options}"
+            f"Gang {gang} mode is missing the cover actions: {options}"
         )
 
 

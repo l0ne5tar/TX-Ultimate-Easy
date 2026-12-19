@@ -49,7 +49,7 @@ The test suite is fully self-contained within the repository and automatically m
 
 ---
 
-## Test Modules & Expected Behavioral Coverage (92 Collected Tests)
+## Test Modules & Expected Behavioral Coverage (98 Collected Tests)
 
 The test suite is partitioned into 12 focused test modules:
 
@@ -88,11 +88,13 @@ The test suite is partitioned into 12 focused test modules:
    - First mode change post-boot (`TC-L07`): changing light mode immediately after boot applies without dropped frames.
    - Side light turn-off restoration (`TC-L08`): turning off ambient side partitions must restore active relay indicators.
 
-5. **`tests/test_relay_modes.py` (4 Tests)**:
+5. **`tests/test_relay_modes.py` (9 Tests)**:
    - Entity domain separation: `switch.relay_1` vs `light.light_output_2`.
    - Remote Home Assistant `light.turn_on` and `light.turn_off` commands controlling relay GPIO.
    - Physical touch press on light-configured gang toggling the light entity via internal switch cascade.
    - Inching pulse time exclusion: pulse number entities are strictly excluded for light-mode gangs.
+   - Unified Gang Modes (`TC-M01` to `TC-M05`): `Relay`, `Virtual Relay`, `Detached Relay`,
+     `Detached Virtual Relay`, and `Disabled`.
 
 6. **`tests/test_timing_pulse.py` (9 Tests)**:
    - Touch press duration measurement and logging accuracy.
@@ -110,13 +112,14 @@ The test suite is partitioned into 12 focused test modules:
    - Relay LEDs shown over the Night Mode color (`TC-NM07`) when `Night Mode - Suppress Relay LEDs` is off,
      suppressed again when it is turned back on (`TC-NM08`), and never painted over `Lights (all)` (`TC-NM09`).
 
-8. **`tests/test_persistence.py` (6 Tests)**:
+8. **`tests/test_persistence.py` (7 Tests)**:
    - Button action configuration persistence across hard reboots.
    - Relay LED indicator mode persistence across hard reboots.
    - Relay default power-on safety (`RESTORE_DEFAULT_OFF`).
    - Boot deferred LED repaint sequence.
    - Relay state restoration across reboot per `RESTORE_DEFAULT_OFF` policy.
    - Momentary button action persistence, with its relay turned off after the reboot (`TC-P06`).
+   - Virtual relay state persistence across reboot without toggling the physical relay (`TC-P07`).
 
 9. **`tests/test_haptics.py` (6 Tests)**:
    - Touch vibration feedback on press and release.
